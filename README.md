@@ -16,6 +16,13 @@ npm run dev
 npm run build
 ```
 
+## Vocabulary Data
+
+Vocab Hunt retargets each passage with `scripts/retarget_passages.py`, selecting
+harder words from the existing paragraph text and using WordNet 3.1 glosses for
+English definitions. WordNet 3.1 Copyright 2011 by Princeton University. All
+rights reserved.
+
 This starter does not use `wrangler.jsonc`.
 
 ## Included Shape
