@@ -448,6 +448,62 @@ def compact_spaces(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip()
 
 
+def clean_visible_paragraph(value: str) -> str:
+    """Remove OCR/layout artifacts from CET reading passages before targeting."""
+    cleaned = compact_spaces(value)
+
+    # Drop short section headings that were glued before paragraph markers,
+    # e.g. 'Green Revolution vs Environmentalists 4 [N] Borlaug...'.
+    cleaned = re.sub(
+        r'(^|[.!?]["\']?\s+)'
+        r'[A-Z][A-Za-z0-9&,\-\' ]{1,80}?\s+'
+        r'(?:\d+\s*)?\[[A-Z]\]\s+',
+        r"\1",
+        cleaned,
+    )
+
+    # Drop heading fragments after markers, e.g. '[J] Land Usage: Over...'.
+    cleaned = re.sub(
+        r'\s+(?:\d+\s*)?\[[A-Z]\]\s+'
+        r'[A-Z][A-Za-z0-9&,\-\' ]{1,45}:\s+',
+        " ",
+        cleaned,
+    )
+
+    cleaned = re.sub(r"\s+(?:\d+\s*)?\[[A-Z]\]\s+", " ", cleaned)
+    cleaned = re.sub(r"^(?:\d+\s*)?\[[A-Z]\]\s+", "", cleaned)
+    cleaned = re.sub(r"\s+\d+\s+[A-Z]\)\s+", " ", cleaned)
+    cleaned = re.sub(r"(^|\s+)[A-Z0]\)\s+", r"\1", cleaned)
+
+    question_tail = re.search(
+        r"\s+\d{1,3}\.\s*"
+        r"(?:What|Why|How|Which|Who|Where|When|According|From)\b",
+        cleaned,
+    )
+    if question_tail:
+        cleaned = cleaned[: question_tail.start()]
+
+    cleaned = re.sub(
+        r"\s+\d+\.\s+[A-Z][A-Za-z&,\-\' ]{1,45}\s+(?=[A-Z][a-z])",
+        " ",
+        cleaned,
+    )
+    cleaned = re.sub(r"\s+\d+\s*[.·]\s*20\d{2}\s+\d+\s*[.·]\s*", " ", cleaned)
+    cleaned = re.sub(r"\s+\d+(?:\s+\d+){1,}\s+by\s*$", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"\s+\d+\s+by\s*$", "", cleaned, flags=re.I)
+    cleaned = re.sub(r"\s+\d+(?:\s+\d+){1,}\s*$", "", cleaned)
+    cleaned = re.sub(r"(?<=[.!?])(?=[A-Z])", " ", cleaned)
+    cleaned = re.sub(r"(?<=[A-Za-z]),(?=[A-Za-z])", ", ", cleaned)
+    cleaned = re.sub(r"(?<=%)of\b", " of", cleaned)
+    cleaned = re.sub(r"(?<=[A-Za-z])-\s+(?=[A-Za-z])", "-", cleaned)
+    cleaned = re.sub(r"\bYours chances\b", "Your chances", cleaned)
+    cleaned = re.sub(r"\s+([,.;:!?])", r"\1", cleaned)
+    cleaned = re.sub(r"(?<=[A-Za-z]),(?=[A-Za-z])", ", ", cleaned)
+    cleaned = re.sub(r"\(\s+", "(", cleaned)
+    cleaned = re.sub(r"\s+\)", ")", cleaned)
+    return compact_spaces(cleaned)
+
+
 def load_data_file(path: Path) -> dict[str, str]:
     data: dict[str, str] = {}
     for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
@@ -775,7 +831,7 @@ def parse_passages(path: Path) -> list[dict]:
         if not chunks_match:
             continue
         chunks = json.loads(chunks_match.group(1))
-        item = {"paragraph": passage_text(chunks)}
+        item = {"paragraph": clean_visible_paragraph(passage_text(chunks))}
         for field in ["id", "level", "label", "title", "intro"]:
             field_match = re.search(rf'{field}: "(.*?)",', block)
             item[field] = field_match.group(1) if field_match else ""
